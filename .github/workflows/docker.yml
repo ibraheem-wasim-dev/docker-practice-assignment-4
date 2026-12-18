@@ -1,0 +1,27 @@
+name: Docker build and test
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Build and verify NGINX
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Ubuntu NGINX image
+        run: docker build --progress=plain -t assignment4-nginx .
+      - name: Run NGINX and verify HTTP response
+        run: |
+          set -euxo pipefail
+          trap 'docker rm -f assignment4-nginx >/dev/null 2>&1 || true' EXIT
+          docker run -d --name assignment4-nginx -p 127.0.0.1:8080:80 assignment4-nginx
+          docker image inspect assignment4-nginx --format '{{json .Config.Entrypoint}}'
+          docker exec assignment4-nginx nginx -t
+          status=$(curl --fail --silent --show-error --retry 5 --retry-connrefused --output /tmp/assignment4.html --write-out '%{http_code}' http://127.0.0.1:8080/)
+          test "$status" = 200
+          echo "HTTP $status from NGINX"
+          cmp index.html /tmp/assignment4.html
+          grep -F '<h1>Assignment 4 Docker Practice</h1>' /tmp/assignment4.html
+          echo 'Served HTML matches index.html'
+          docker ps --filter name=assignment4-nginx
